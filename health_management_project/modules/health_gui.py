@@ -4,12 +4,9 @@
 # 사용한 사람: (이름 입력)
 # 사용 날짜: 2026-11-30
 
-import os
 import tkinter as tk
 from tkinter import ttk, messagebox
 
-from modules import health_db
-from modules.health_db import HealthRecord
 from modules.health_logic import HealthManager
 
 
@@ -77,7 +74,13 @@ class HealthManagerGUI:
         tk.Button(root, text="불러오기", command=self.load_file).grid(row=5, column=3)
         tk.Button(root, text="통계", command=self.show_statistics).grid(row=5, column=4)
 
+        # 프로그램을 켜면 저장해 둔 json 파일을 자동으로 불러온다.
+        self.manager.load_data("json")
         self.show_list()
+
+    # 등록, 수정, 삭제 후에는 json 파일에 자동 저장한다.
+    def auto_save(self):
+        self.manager.save_data("json")
 
     # 목록 보여주기
     def show_list(self, records=None):
@@ -92,14 +95,19 @@ class HealthManagerGUI:
                 r.id, r.name, r.birth_year, r.gender,
                 r.height, r.weight, r.bmi, r.status))
 
+    # 입력창의 값 가져오기 (숫자가 아니면 ValueError)
+    def get_inputs(self):
+        name = self.name_entry.get().strip()
+        birth_year = int(self.birth_entry.get())
+        gender = self.gender_combo.get()
+        height = float(self.height_entry.get())
+        weight = float(self.weight_entry.get())
+        return name, birth_year, gender, height, weight
+
     # 등록
     def add_record(self):
         try:
-            name = self.name_entry.get()
-            birth_year = int(self.birth_entry.get())
-            gender = self.gender_combo.get()
-            height = float(self.height_entry.get())
-            weight = float(self.weight_entry.get())
+            name, birth_year, gender, height, weight = self.get_inputs()
         except ValueError:
             messagebox.showwarning("입력 오류", "출생년도, 키, 몸무게는 숫자로 입력해주세요.")
             return
@@ -109,11 +117,15 @@ class HealthManagerGUI:
             return
 
         if self.manager.add_record(name, birth_year, gender, height, weight):
+            self.auto_save()
             messagebox.showinfo("등록", "등록되었습니다.")
             self.show_list()
             self.clear_entries()
         else:
-            messagebox.showwarning("등록 실패", "이미 등록된 사람이거나 키, 몸무게가 올바르지 않습니다.")
+            messagebox.showwarning(
+                "등록 실패",
+                "이미 등록된 사람이거나 입력 범위가 올바르지 않습니다.\n"
+                "(출생년도 1900~올해, 키 50~300, 몸무게 10~500)")
 
     # 목록에서 선택하면 입력창에 표시
     def select_record(self, event):
@@ -131,25 +143,28 @@ class HealthManagerGUI:
         self.height_entry.insert(0, values[4])
         self.weight_entry.insert(0, values[5])
 
-    # 수정 (키, 몸무게만 수정 가능)
+    # 수정 (입력창에 있는 값으로 모두 수정)
     def update_record(self):
         if self.selected_id is None:
             messagebox.showwarning("선택 오류", "수정할 사람을 먼저 선택해주세요.")
             return
 
         try:
-            height = float(self.height_entry.get())
-            weight = float(self.weight_entry.get())
+            name, birth_year, gender, height, weight = self.get_inputs()
         except ValueError:
-            messagebox.showwarning("입력 오류", "키와 몸무게는 숫자로 입력해주세요.")
+            messagebox.showwarning("입력 오류", "출생년도, 키, 몸무게는 숫자로 입력해주세요.")
             return
 
-        if self.manager.update_record(self.selected_id, height, weight):
+        if self.manager.update_record(self.selected_id, height, weight, name, birth_year, gender):
+            self.auto_save()
             messagebox.showinfo("수정", "수정되었습니다.")
             self.show_list()
             self.clear_entries()
         else:
-            messagebox.showwarning("수정 실패", "키와 몸무게는 0보다 커야 합니다.")
+            messagebox.showwarning(
+                "수정 실패",
+                "다른 사람과 이름, 출생년도가 같거나 입력 범위가 올바르지 않습니다.\n"
+                "(출생년도 1900~올해, 키 50~300, 몸무게 10~500)")
 
     # 삭제
     def delete_record(self):
@@ -159,12 +174,17 @@ class HealthManagerGUI:
 
         if messagebox.askyesno("삭제 확인", "정말 삭제할까요?"):
             self.manager.delete_record(self.selected_id)
+            self.auto_save()
             self.show_list()
             self.clear_entries()
 
-    # 검색 (식별번호 또는 이름)
+    # 검색 (식별번호 또는 이름, 이름은 일부만 입력해도 됨)
     def search_record(self):
-        keyword = self.search_entry.get()
+        keyword = self.search_entry.get().strip()
+
+        if keyword == "":
+            messagebox.showwarning("검색 오류", "이름이나 식별번호를 입력해주세요.")
+            return
 
         record = self.manager.search_by_id(keyword)
         if record is not None:
@@ -186,43 +206,29 @@ class HealthManagerGUI:
         self.weight_entry.delete(0, tk.END)
         self.selected_id = None
 
-    # 파일 저장 (health_db.py의 저장 기능 사용)
+    # 파일 저장
     def save_file(self):
         if len(self.manager.records) == 0:
             messagebox.showwarning("저장 오류", "저장할 정보가 없습니다.")
             return
 
-        db = health_db.HealthManager()
-        db.records = [r.to_dict() for r in self.manager.records]
-        db.save_data(self.file_combo.get())
+        ok, message = self.manager.save_data(self.file_combo.get())
 
-        messagebox.showinfo("저장", "저장되었습니다.")
+        if ok:
+            messagebox.showinfo("저장", message)
+        else:
+            messagebox.showerror("저장 오류", message)
 
-    # 파일 불러오기 (health_db.py의 불러오기 기능 사용)
+    # 파일 불러오기
     def load_file(self):
-        file_type = self.file_combo.get()
+        ok, message = self.manager.load_data(self.file_combo.get())
 
-        if not os.path.exists("data/health_data." + file_type):
-            messagebox.showwarning("불러오기 오류", "저장된 파일이 없습니다.")
-            return
-
-        db = health_db.HealthManager()
-        db.load_data(file_type)
-
-        if len(db.records) == 0:
-            messagebox.showwarning("불러오기 오류", "파일을 읽지 못했습니다.")
-            return
-
-        records = []
-        for d in db.records:
-            records.append(HealthRecord(
-                d["id"], d["name"], int(d["birth_year"]), d["gender"],
-                float(d["height"]), float(d["weight"]), float(d["bmi"]), d["status"]))
-
-        self.manager.records = records
-        self.show_list()
-        self.clear_entries()
-        messagebox.showinfo("불러오기", "불러왔습니다.")
+        if ok:
+            self.show_list()
+            self.clear_entries()
+            messagebox.showinfo("불러오기", message)
+        else:
+            messagebox.showwarning("불러오기 오류", message)
 
     # 통계
     def show_statistics(self):
@@ -232,7 +238,9 @@ class HealthManagerGUI:
             messagebox.showinfo("통계", "등록된 정보가 없습니다.")
             return
 
-        text = "전체 인원수: " + str(s["count"]) + "명\n"
+        text = "전체 인원수: " + str(s["count"]) + "명"
+        text += " (남 " + str(s["male_count"]) + "명, 여 " + str(s["female_count"]) + "명)\n"
+        text += "평균 나이: " + str(s["avg_age"]) + "세\n"
         text += "평균 키: " + str(s["avg_height"]) + "cm\n"
         text += "평균 몸무게: " + str(s["avg_weight"]) + "kg\n"
         text += "평균 BMI: " + str(s["avg_bmi"]) + "\n"

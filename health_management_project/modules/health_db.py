@@ -1,14 +1,22 @@
-
 # AI 사용 주석
 # AI 종류: ChatGPT
 # 사용 목적: 건강정보 관리 모듈의 기본 코드 작성 및 이해
 # 사용한 사람: 윤완
 # 사용 날짜: 2026-11-15
+# 추가 수정: Claude (파일 저장/불러오기 함수 정리, 2026-11-30)
 
 import os
 import json
 import csv
 import pickle
+
+# 프로젝트 폴더 안의 data 폴더 (어디서 실행해도 같은 위치를 사용한다)
+DATA_FOLDER = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data"
+)
+
+# 저장할 항목 이름
+FIELDS = ["id", "name", "birth_year", "gender", "height", "weight", "bmi", "status"]
 
 
 # 1. 건강정보 한 명의 데이터를 저장하는 클래스
@@ -38,157 +46,141 @@ class HealthRecord:
         }
 
 
-# 2. 건강정보를 관리하는 클래스
-class HealthManager:
-
-    def __init__(self):
-        self.records = []
-
-        # data 폴더가 없으면 자동으로 만들기
-        os.makedirs("data", exist_ok=True)
-
-    # 3. 식별번호 만들기
-    def make_id(self):
-        number = len(self.records) + 1
-        return f"P2026-{number:04d}"
-
-    # 4. 새로운 건강정보 등록하기
-    def add_record(self, name, birth_year, gender, height, weight, bmi, status):
-
-        new_record = HealthRecord(
-            self.make_id(), name, birth_year, gender,
-            height, weight, bmi, status
-        )
-
-        self.records.append(new_record.to_dict())
-
-        print("건강정보가 등록되었습니다.")
+# 2. 파일 경로 만들기
+def get_file_path(file_type):
+    # data 폴더가 없으면 자동으로 만들기
+    os.makedirs(DATA_FOLDER, exist_ok=True)
+    return os.path.join(DATA_FOLDER, "health_data." + file_type)
 
 
-    # 5. 파일 저장하기
-    def save_data(self, file_type):
-
-        file_path = f"data/health_data.{file_type}"
-
-        try:
-            # JSON 저장
-            if file_type == "json":
-                with open(file_path, "w", encoding="utf-8") as file:
-                    json.dump(self.records, file, ensure_ascii=False, indent=4)
-
-            # CSV 저장
-            elif file_type == "csv":
-                with open(file_path, "w", newline="", encoding="utf-8-sig") as file:
-                    writer = csv.DictWriter(file, fieldnames=self.records[0].keys())
-                    writer.writeheader()
-                    writer.writerows(self.records)
-
-            # TXT 저장
-            elif file_type == "txt":
-                with open(file_path, "w", encoding="utf-8") as file:
-                    for record in self.records:
-                        file.write(",".join(map(str, record.values())) + "\n")
-
-            # Pickle 저장
-            elif file_type == "pkl":
-                with open(file_path, "wb") as file:
-                    pickle.dump(self.records, file)
-
-            print("파일 저장이 완료되었습니다.")
-
-        except (OSError, IndexError) as e:
-            print("파일 저장 중 오류가 발생했습니다:", e)
+# 3. 딕셔너리를 HealthRecord 객체로 바꾸기
+def dict_to_record(data):
+    return HealthRecord(
+        data["id"],
+        data["name"],
+        int(data["birth_year"]),
+        data["gender"],
+        float(data["height"]),
+        float(data["weight"]),
+        float(data["bmi"]),
+        data["status"]
+    )
 
 
-    # 6. 파일 불러오기
-    def load_data(self, file_type):
+# 4. 파일 저장하기 (오류가 나면 예외가 발생한다)
+def save_records(records, file_type):
 
-        file_path = f"data/health_data.{file_type}"
+    file_path = get_file_path(file_type)
 
-        try:
-            # JSON 불러오기
-            if file_type == "json":
-                with open(file_path, "r", encoding="utf-8") as file:
-                    self.records = json.load(file)
+    data = []
+    for record in records:
+        data.append(record.to_dict())
 
-            # CSV 불러오기
-            elif file_type == "csv":
-                with open(file_path, "r", encoding="utf-8-sig") as file:
-                    reader = csv.DictReader(file)
-                    self.records = list(reader)
+    # JSON 저장
+    if file_type == "json":
+        with open(file_path, "w", encoding="utf-8") as file:
+            json.dump(data, file, ensure_ascii=False, indent=4)
 
-            # TXT 불러오기
-            elif file_type == "txt":
-                with open(file_path, "r", encoding="utf-8") as file:
-                    self.records = []
-                    for line in file:
-                        data = line.strip().split(",")
-                        self.records.append({
-                            "id": data[0],
-                            "name": data[1],
-                            "birth_year": int(data[2]),
-                            "gender": data[3],
-                            "height": float(data[4]),
-                            "weight": float(data[5]),
-                            "bmi": float(data[6]),
-                            "status": data[7]
-                        })
+    # CSV 저장
+    elif file_type == "csv":
+        with open(file_path, "w", newline="", encoding="utf-8-sig") as file:
+            writer = csv.DictWriter(file, fieldnames=FIELDS)
+            writer.writeheader()
+            writer.writerows(data)
 
-            # Pickle 불러오기
-            elif file_type == "pkl":
-                with open(file_path, "rb") as file:
-                    self.records = pickle.load(file)
+    # TXT 저장
+    elif file_type == "txt":
+        with open(file_path, "w", encoding="utf-8") as file:
+            for item in data:
+                file.write(",".join(map(str, item.values())) + "\n")
 
-            print("파일 불러오기가 완료되었습니다.")
+    # Pickle 저장
+    elif file_type == "pkl":
+        with open(file_path, "wb") as file:
+            pickle.dump(data, file)
 
-        except FileNotFoundError:
-            print("저장된 파일이 없습니다.")
+    else:
+        raise ValueError("지원하지 않는 파일 형식입니다.")
 
-        except (OSError, ValueError, KeyError, IndexError, json.JSONDecodeError, pickle.UnpicklingError) as e:
-            print("파일을 읽는 중 오류가 발생했습니다:", e)
-            
+
+# 5. 파일 불러오기 (HealthRecord 목록을 돌려준다, 오류가 나면 예외가 발생한다)
+def load_records(file_type):
+
+    file_path = get_file_path(file_type)
+
+    data = []
+
+    # JSON 불러오기
+    if file_type == "json":
+        with open(file_path, "r", encoding="utf-8") as file:
+            data = json.load(file)
+
+    # CSV 불러오기
+    elif file_type == "csv":
+        with open(file_path, "r", encoding="utf-8-sig") as file:
+            reader = csv.DictReader(file)
+            data = list(reader)
+
+    # TXT 불러오기
+    elif file_type == "txt":
+        with open(file_path, "r", encoding="utf-8") as file:
+            for line in file:
+                line = line.strip()
+
+                if line == "":
+                    continue
+
+                items = line.split(",")
+
+                data.append({
+                    "id": items[0],
+                    "name": items[1],
+                    "birth_year": items[2],
+                    "gender": items[3],
+                    "height": items[4],
+                    "weight": items[5],
+                    "bmi": items[6],
+                    "status": items[7]
+                })
+
+    # Pickle 불러오기
+    elif file_type == "pkl":
+        with open(file_path, "rb") as file:
+            data = pickle.load(file)
+
+    else:
+        raise ValueError("지원하지 않는 파일 형식입니다.")
+
+    records = []
+    for item in data:
+        records.append(dict_to_record(item))
+
+    return records
+
+
+# 직접 실행하면 4가지 파일 형식 저장/불러오기를 검사한다
 if __name__ == "__main__":
 
-    # 1. 건강정보 입력
-    manager = HealthManager()
+    import tempfile
 
-    manager.add_record(
-        "홍길동", 1995, "남",
-        175.0, 72.5, 23.67, "과체중"
-    )
+    # 진짜 data 폴더의 파일이 지워지지 않도록 임시 폴더를 사용한다
+    DATA_FOLDER = tempfile.mkdtemp()
 
-    manager.add_record(
-        "김영희", 1998, "여",
-        162.0, 52.0, 19.81, "정상"
-    )
+    original = [
+        HealthRecord("P2026-0001", "홍길동", 1995, "남", 175.0, 72.5, 23.67, "과체중"),
+        HealthRecord("P2026-0002", "김영희", 1998, "여", 162.0, 52.0, 19.81, "정상")
+    ]
 
-    # 2. 입력한 원래 데이터 출력
-    print("===== 원래 데이터 =====")
-    print(manager.records)
+    original_dicts = [r.to_dict() for r in original]
 
-    # 원래 데이터 따로 보관
-    original_records = manager.records.copy()
-
-    # 3. 4가지 파일로 저장하고 다시 불러오기
     for file_type in ["json", "csv", "txt", "pkl"]:
 
-        print(f"\n===== {file_type} 파일 테스트 =====")
+        save_records(original, file_type)
+        loaded = load_records(file_type)
 
-        # 파일 저장
-        manager.save_data(file_type)
+        loaded_dicts = [r.to_dict() for r in loaded]
 
-        # 새로운 관리자 객체 생성
-        test_manager = HealthManager()
-
-        # 파일 불러오기
-        test_manager.load_data(file_type)
-
-        # 불러온 데이터 출력
-        print("불러온 데이터:")
-        print(test_manager.records)
-
-        # 원래 데이터와 비교
-        if original_records == test_manager.records:
-            print("검증 성공: 원래 데이터와 일치합니다.")
+        if original_dicts == loaded_dicts:
+            print(file_type, "검증 성공: 원래 데이터와 일치합니다.")
         else:
-            print("검증 실패: 원래 데이터와 다릅니다.")
+            print(file_type, "검증 실패: 원래 데이터와 다릅니다.")
