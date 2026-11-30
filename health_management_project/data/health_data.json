@@ -1,22 +1,32 @@
 [
     {
         "id": "P2026-0001",
-        "name": "홍길동",
-        "birth_year": 1995,
+        "name": "윤완",
+        "birth_year": 2007,
         "gender": "남",
-        "height": 175.0,
-        "weight": 72.5,
-        "bmi": 23.67,
-        "status": "과체중"
+        "height": 173.0,
+        "weight": 60.0,
+        "bmi": 20.05,
+        "status": "정상"
     },
     {
         "id": "P2026-0002",
-        "name": "김영희",
-        "birth_year": 1998,
+        "name": "김민재",
+        "birth_year": 2007,
         "gender": "여",
-        "height": 162.0,
-        "weight": 52.0,
-        "bmi": 19.81,
+        "height": 180.0,
+        "weight": 100.0,
+        "bmi": 30.86,
+        "status": "비만"
+    },
+    {
+        "id": "P2026-0003",
+        "name": "송영준",
+        "birth_year": 2007,
+        "gender": "남",
+        "height": 150.0,
+        "weight": 45.0,
+        "bmi": 20.0,
         "status": "정상"
     }
 ]
